@@ -34,6 +34,14 @@ The same results as a page to send to whoever owns the workbook
 sheetlint budget.xlsx --format html -o report.html
 ```
 
+## The window
+
+For people who don't use a command line there is a small window: choose a workbook, see the
+problems, double-click one for every cell it covers, and save the report as a page. Start it
+with `sheetlint-app`, or double-click `app.pyw` in a copy of this repository.
+
+![The sheetlint window listing the problems in the example budget](docs/app.png)
+
 ## The checks
 
 | check | level | what it finds |
@@ -109,11 +117,11 @@ Or from a copy of this repository: `pip install -e .`, then `python -m sheetlint
 
 ## Tests
 
-49 tests, run on Windows and Ubuntu with Python 3.12 to 3.14. Each check is tested on small
+51 tests, run on Windows and Ubuntu with Python 3.12 to 3.14. Each check is tested on small
 workbooks built in the test, both with the mistake and without it. The tests write the
 results Excel would have saved straight into the workbook's XML, so error values are tested
 without Excel. Other tests cover the file safety checks, the command line, the JSON and HTML
-reports, and Arabic sheet and file names.
+reports, the window (where there is a display), and Arabic sheet and file names.
 
 ```sh
 pip install -e ".[dev]"
@@ -131,6 +139,7 @@ ruff check .
 | `src/sheetlint/lint.py` | running the checks on one workbook |
 | `src/sheetlint/report.py` | text, JSON and HTML reports |
 | `src/sheetlint/cli.py` | the command line |
+| `src/sheetlint/app.py` | the window |
 | `examples/make_example.py` | builds the example budget with its mistakes |
 | `docs/design.md` | why it works this way, and what it doesn't try to do |
 

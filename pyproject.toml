@@ -20,6 +20,9 @@ dev = ["pytest>=8", "ruff>=0.6"]
 [project.scripts]
 sheetlint = "sheetlint.cli:main"
 
+[project.gui-scripts]
+sheetlint-app = "sheetlint.app:main"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/sheetlint"]
 

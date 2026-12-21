@@ -278,3 +278,27 @@ def test_running_totals_stay_fast(tmp_path):
     report = lint(path, frozenset({"no-saved-results"}))
     assert time.perf_counter() - started < 20
     assert report.findings == []
+
+
+def test_array_formulas_tables_merged_cells_and_chart_sheets(tmp_path):
+    from openpyxl.chart import BarChart, Reference
+    from openpyxl.worksheet.formula import ArrayFormula
+    from openpyxl.worksheet.table import Table
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    ws.append(["Item", "Amount"])
+    for i in range(5):
+        ws.append([f"item {i}", i * 10])
+    ws.add_table(Table(displayName="Sales", ref="A1:B6"))
+    ws["D1"] = "=SUM(Sales[Amount])"
+    ws["D2"] = ArrayFormula("D2", "=SUM(B2:B6*2)")
+    ws.merge_cells("F1:G2")
+    ws["F1"] = "merged"
+    chart = BarChart()
+    chart.add_data(Reference(ws, min_col=2, min_row=1, max_row=6), titles_from_data=True)
+    wb.create_chartsheet("Chart").add_chart(chart)
+    report = lint(save(wb, tmp_path / "features.xlsx"), frozenset({"no-saved-results"}))
+    assert report.findings == []
+    assert report.formulas == 2
