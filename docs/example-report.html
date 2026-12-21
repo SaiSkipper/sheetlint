@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>sheetlint report</title><style>
+:root { color-scheme: light; --ink:#1d2433; --muted:#5d6778; --line:#e3e7ee; --paper:#ffffff; --wash:#f6f8fb;
+        --error:#c62828; --warning:#b26a00; --note:#1f6f8b; }
+* { box-sizing: border-box; }
+body { margin:0; font:15px/1.5 "Segoe UI", system-ui, sans-serif; color:var(--ink); background:var(--wash); }
+main { max-width:1100px; margin:0 auto; padding:32px 24px 64px; }
+h1 { font-size:26px; margin:0 0 4px; }
+.meta { color:var(--muted); margin:0 0 28px; }
+section { background:var(--paper); border:1px solid var(--line); border-radius:10px; margin:0 0 28px; overflow:hidden; }
+section > header { padding:18px 22px; border-bottom:1px solid var(--line); }
+section h2 { font-size:19px; margin:0; word-break:break-all; }
+.counts { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; }
+.pill { border-radius:999px; padding:2px 12px; font-size:13px; font-weight:600; background:var(--wash); color:var(--muted); }
+.pill.error { background:#fdecea; color:var(--error); } .pill.warning { background:#fff4e0; color:var(--warning); }
+.pill.note { background:#e6f3f7; color:var(--note); } .pill.ok { background:#e7f5ea; color:#2e7d32; }
+table { width:100%; border-collapse:collapse; }
+th, td { text-align:left; vertical-align:top; padding:10px 14px; border-bottom:1px solid var(--line); }
+th { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); background:var(--wash); }
+tr:last-child td { border-bottom:0; }
+td.where { white-space:nowrap; font-family:Consolas, "Cascadia Mono", monospace; font-size:14px; }
+td.rule { white-space:nowrap; color:var(--muted); font-size:13px; }
+.sev { font-weight:700; font-size:13px; text-transform:uppercase; }
+.sev.error { color:var(--error); } .sev.warning { color:var(--warning); } .sev.note { color:var(--note); }
+details { margin-top:6px; color:var(--muted); font-size:13px; } summary { cursor:pointer; }
+.empty { padding:22px; color:#2e7d32; font-weight:600; }
+footer { color:var(--muted); font-size:13px; text-align:center; }
+</style></head><body><main><h1>Workbook check</h1><p class="meta">2 errors, 7 warnings, 1 note · 2026-12-21 14:27</p><section><header><h2>quarterly-budget.xlsx</h2><div class="counts"><span class="pill error">2 errors</span><span class="pill warning">7 warnings</span><span class="pill note">1 note</span><span class="pill">4 sheets · 74 cells · 25 formulas</span></div></header><table><thead><tr><th>Level</th><th>Where</th><th>Problem</th><th>Check</th></tr></thead><tbody><tr><td><span class="sev warning">warning</span></td><td class="where">Sales!E2</td><td>1.16 is written into =D2*1.16 (in 6 cells: E2, E3, E4 and 3 more); put it in its own labelled cell so it can be seen and changed in one place<details><summary>5 more cells</summary>E3, E4, E5, E6, E7</details></td><td class="rule">hardcoded-number</td></tr><tr><td><span class="sev warning">warning</span></td><td class="where">Sales!B4</td><td>&#x27;45&#x27; is stored as text, not a number; SUM and other totals skip it</td><td class="rule">number-as-text</td></tr><tr><td><span class="sev warning">warning</span></td><td class="where">Sales!D5</td><td>the number 760 is typed where the formula copied from D4 (=B4*C4) to D7 should be; was the formula typed over?</td><td class="rule">overwritten-formula</td></tr><tr><td><span class="sev warning">warning</span></td><td class="where">Sales!D6</td><td>50 is written into =B6*C6+50; put it in its own labelled cell so it can be seen and changed in one place</td><td class="rule">hardcoded-number</td></tr><tr><td><span class="sev warning">warning</span></td><td class="where">Sales!D6</td><td>=B6*C6+50 differs from the formula around it (D4: =B4*C4, D7: =B7*C7)</td><td class="rule">inconsistent-formula</td></tr><tr><td><span class="sev warning">warning</span></td><td class="where">Sales!D9</td><td>=SUM(D2:D6) stops before D7, which holds a number too; the total leaves it out</td><td class="rule">sum-skips-cells</td></tr><tr><td><span class="sev error">error</span></td><td class="where">Costs!B8</td><td>shows #DIV/0!: a division by zero or by an empty cell. 1 other cell shows an error because of it<details><summary>1 more cells</summary>B9</details></td><td class="rule">error-value</td></tr><tr><td><span class="sev error">error</span></td><td class="where">Summary!B3</td><td>3 formulas depend on each other in a loop: B3, B4, B5<details><summary>2 more cells</summary>B4, B5</details></td><td class="rule">circular</td></tr><tr><td><span class="sev warning">warning</span></td><td class="where">Summary!B5</td><td>0.1 is written into =B4*0.1; put it in its own labelled cell so it can be seen and changed in one place</td><td class="rule">hardcoded-number</td></tr><tr><td><span class="sev note">note</span></td><td class="where">Old rates</td><td>the sheet is hidden (1 filled cell)</td><td class="rule">hidden-sheet</td></tr></tbody></table></section><footer>sheetlint 0.1.0</footer></main></body></html>

@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sheetlint"
+version = "0.1.0"
+description = "Find the mistakes that make Excel workbooks give wrong numbers: formulas typed over, totals that stop short, broken references, loops and numbers stored as text."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "openpyxl>=3.1.5",
+    "defusedxml>=0.7",  # openpyxl uses it to read untrusted workbooks safely
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+sheetlint = "sheetlint.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sheetlint"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
