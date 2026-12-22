@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator
@@ -79,20 +80,39 @@ class Graph:
         found = self._areas.get(key)
         if found is not None:
             return found
-        found = []
-        for ref in refs.references(sheet.formulas[cell]):
-            area = refs.parse_area(ref)
-            if area is not None:
-                target = self._sheet(area.sheet, sheet)
-                if target is not None:
-                    found.append((target, area))
-                continue
-            local = ref.rpartition("!")[2].upper()
-            for named in self.book.names.get(local, []):
-                target = self._sheet(named.sheet, sheet)
-                if target is not None:
-                    found.append((target, named))
+        found = [area for ref in refs.references(sheet.formulas[cell]) for area in self._resolve(sheet, ref)]
         self._areas[key] = found
+        return found
+
+    def _resolve(self, sheet: Sheet, ref: str) -> list[tuple[Sheet, Area]]:
+        """The cells a reference in a formula on `sheet` stands for."""
+        area = refs.parse_area(ref)
+        if area is not None:
+            areas = [area]
+        elif refs.is_external(ref):
+            return []
+        else:
+            scope, name = refs.split_sheet(ref)
+            areas = self.book.named(name, scope or sheet.name)
+        found = []
+        for a in areas:
+            target = self._sheet(a.sheet, sheet)
+            if target is not None:
+                found.append((target, a))
+        return found
+
+    def inputs(self, sheet: Sheet, cell: Cell) -> list[tuple[Sheet, Area]]:
+        """The areas whose results the formula in `cell` needs before it can be calculated.
+        =ROWS(A$2:A5) in A5 doesn't need A5, and =SUM(B2:INDEX(B:B,ROW()-1)) in B9 doesn't
+        pick B9, though both mention it."""
+        found = []
+        for ref, use in refs.uses(sheet.formulas[cell]):
+            if use is refs.Use.PLACE:
+                continue
+            for target, area in self._resolve(sheet, ref):
+                if use is refs.Use.SOME and target is sheet and area.contains(*cell):
+                    continue
+                found.append((target, area))
         return found
 
     def shapes(self, sheet: Sheet) -> dict[Cell, str]:
@@ -249,7 +269,7 @@ def circular(book: Book, graph: Graph) -> Iterator[Finding]:
         _, sheet_name, col, row = node
         sheet = by_name[sheet_name]
         found: list[Node] = []
-        for target, area in graph.areas(sheet, (col, row)):
+        for target, area in graph.inputs(sheet, (col, row)):
             columns = graph.columns(target)
             for column, lo, hi in columns.spans(area):
                 pieces: list[tuple[int, int]] = []
@@ -413,7 +433,7 @@ def sum_skips_cells(book: Book, graph: Graph) -> Iterator[Finding]:
             if not m:
                 continue
             area = refs.parse_area(m[1])
-            if area is None or area.sheet is not None:
+            if area is None or (area.sheet or sheet.name).lower() != sheet.name.lower():
                 continue
             col, row = cell
             if area.min_col == area.max_col == col and area.max_row < row:
@@ -422,7 +442,7 @@ def sum_skips_cells(book: Book, graph: Graph) -> Iterator[Finding]:
                 gap = [(c, row) for c in range(area.max_col + 1, col)]
             else:
                 continue
-            left_out = [g for g in gap if sheet.is_numeric(g) and not _is_sum(sheet, g)]
+            left_out = [g for g in gap if sheet.is_numeric(g) and not _is_summary(sheet, g)]
             if left_out and len(gap) <= 3:
                 names = [cell_name(*g) for g in left_out]
                 yield _finding(
@@ -434,8 +454,12 @@ def sum_skips_cells(book: Book, graph: Graph) -> Iterator[Finding]:
                 )
 
 
-def _is_sum(sheet: Sheet, cell: Cell) -> bool:
-    return cell in sheet.formulas and "SUM" in set(refs.functions(sheet.formulas[cell]))
+_SUMMARIES = {"SUM", "SUBTOTAL", "AGGREGATE", "AVERAGE", "MEDIAN", "MIN", "MAX", "COUNT", "COUNTA"}
+
+
+def _is_summary(sheet: Sheet, cell: Cell) -> bool:
+    """An average or a subtotal under a column describes it; a total below leaves it out rightly."""
+    return cell in sheet.formulas and not _SUMMARIES.isdisjoint(refs.functions(sheet.formulas[cell]))
 
 
 # ---- numbers stored as text ----
@@ -444,9 +468,15 @@ _NUMBER_TEXT = re.compile(r"[-+]?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?%?")
 
 
 def numbers_as_text(book: Book, graph: Graph) -> Iterator[Finding]:
-    """Text that reads as a number, in a column that also has real numbers. A leading zero
-    (like 0791 or 00123) marks a code that is meant to be text, so it is left alone."""
+    """Text that reads as a number, in a column that also has real numbers. Codes are meant to
+    be text, so those with a leading zero (0791, 00123) or more digits than Excel can keep (card
+    and account numbers) are left alone, and so are headings such as 2024."""
     for sheet in book.sheets:
+        filled = sheet.numbers.keys() | sheet.formulas.keys() | sheet.texts.keys()
+        top: dict[int, int] = {}
+        for col, row in filled:
+            top[col] = min(row, top.get(col, row))
+        rows_with_numbers = {row for _, row in sheet.numbers.keys() | sheet.formulas.keys()}
         numeric_per_column: dict[int, int] = defaultdict(int)
         for col, _ in list(sheet.numbers) + [c for c in sheet.formulas if sheet.is_numeric(c)]:
             numeric_per_column[col] += 1
@@ -456,7 +486,11 @@ def numbers_as_text(book: Book, graph: Graph) -> Iterator[Finding]:
             if not _NUMBER_TEXT.fullmatch(stripped):
                 continue
             digits = stripped.lstrip("+-")
-            if len(digits) > 1 and digits[0] == "0" and digits[1].isdigit():
+            if len(digits) > 1 and unicodedata.digit(digits[0]) == 0 and digits[1].isdigit():
+                continue
+            if sum(ch.isdigit() for ch in digits) > 15:
+                continue
+            if cell[1] == top[cell[0]] and cell[1] not in rows_with_numbers:
                 continue
             if numeric_per_column[cell[0]] >= 2:
                 by_column[cell[0]].append(cell)
@@ -477,9 +511,9 @@ def numbers_as_text(book: Book, graph: Graph) -> Iterator[Finding]:
 
 # ---- numbers written into formulas ----
 
-# Numbers that are rarely a hidden assumption: units, percentages, calendar sizes (3 months a
-# quarter, 4 quarters a year).
-_PLAIN_NUMBERS = {"0", "1", "2", "3", "4", "10", "100", "1000", "12", "24", "60", "7", "365", "52", "0.5", "-1"}
+# Numbers that are rarely a hidden assumption: units, a half, calendar sizes (3 months a
+# quarter, 4 quarters a year). 10% is 0.1, a rate, so it isn't one of them; 100% is 1.
+_PLAIN_NUMBERS = {0, 0.5, 1, 2, 3, 4, 7, 10, 12, 24, 52, 60, 100, 365, 1000}
 
 
 def hardcoded_numbers(book: Book, graph: Graph) -> Iterator[Finding]:
@@ -491,12 +525,13 @@ def hardcoded_numbers(book: Book, graph: Graph) -> Iterator[Finding]:
             if not any(True for _ in refs.references(formula)):
                 continue
             for literal in refs.number_literals(formula):
-                plain = literal.text.rstrip("%")
                 try:
-                    canonical = f"{float(plain):g}"
+                    value = abs(float(literal.text.rstrip("%")))
                 except ValueError:
                     continue
-                if literal.whole_argument or canonical in _PLAIN_NUMBERS or plain in _PLAIN_NUMBERS:
+                if literal.text.endswith("%"):
+                    value /= 100
+                if literal.whole_argument or value in _PLAIN_NUMBERS:
                     continue
                 groups[(graph.shapes(sheet)[cell], literal.text)].append(cell)
         for (_, number), cells in sorted(groups.items(), key=lambda kv: min((c[1], c[0]) for c in kv[1])):

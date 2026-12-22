@@ -53,8 +53,8 @@ with `sheetlint-app`, or double-click `app.pyw` in a copy of this repository.
 | `sum-skips-cells` | warning | `=SUM(B2:B9)` under a column that goes on to B10 |
 | `inconsistent-formula` | warning | one formula in a copied column or row that was changed by hand |
 | `overwritten-formula` | warning | a typed number in the middle of a copied formula: the classic "it was a formula last month" |
-| `number-as-text` | warning | numbers stored as text in a column of numbers. Codes with a leading zero, like phone numbers, are left alone |
-| `hardcoded-number` | warning | rates and other assumptions written into formulas. A formula copied down 500 rows is reported once |
+| `number-as-text` | warning | numbers stored as text in a column of numbers. Phone numbers, card numbers and headings like 2024 are left alone |
+| `hardcoded-number` | warning | rates and other assumptions written into formulas, `10%` as well as `1.16`. A formula copied down 500 rows is reported once |
 | `external-link` | warning | formulas that take numbers from another workbook |
 | `hidden-sheet` | note | hidden sheets, and "very hidden" ones that only VBA can show |
 | `volatile-function` | note | `INDIRECT` and `OFFSET`, which hide the cells a formula really uses |
@@ -117,8 +117,9 @@ Or from a copy of this repository: `pip install -e .`, then `python -m sheetlint
 
 ## Tests
 
-51 tests, run on Windows and Ubuntu with Python 3.12 to 3.14. Each check is tested on small
-workbooks built in the test, both with the mistake and without it. The tests write the
+64 tests, run on Windows and Ubuntu with Python 3.12 to 3.14. Each check is tested on small
+workbooks built in the test, both with the mistake and without it, and
+[`tests/test_false_alarms.py`](tests/test_false_alarms.py) holds correct workbooks that only look wrong. The tests write the
 results Excel would have saved straight into the workbook's XML, so error values are tested
 without Excel. Other tests cover the file safety checks, the command line, the JSON and HTML
 reports, the window (where there is a display), and Arabic sheet and file names.

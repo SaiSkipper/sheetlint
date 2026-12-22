@@ -46,6 +46,12 @@ For loops, linking each formula to every formula it reads is simplest, but a run
 now link to segment-tree nodes over each column's formulas, which keeps the graph near
 n log n, and Tarjan's algorithm finds the loops in one pass.
 
+Mentioning a cell isn't always using it. `=ROWS(A$2:A5)` in A5 only counts rows, and
+`=SUM(B2:INDEX(B:B,ROW()-1))` in B9 picks B8, so neither is a loop. References inside functions
+that only ask where a cell is are left out, and so is an `INDEX` range that holds the formula's
+own cell. A loop hidden behind such an `INDEX` is missed: calling a correct total an error is
+worse.
+
 ## Shape of the code
 
 - `refs.py`: parsing references and building formula shapes. No workbook access, so it is

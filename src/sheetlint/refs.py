@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
+from enum import Enum
 from functools import lru_cache
 
 from openpyxl.formula.tokenizer import Token, Tokenizer
@@ -115,6 +116,12 @@ def parse_area(ref: str) -> Area | None:
     return Area(sheet, min(c1, c2), min(r1, r2), max(c1, c2), max(r1, r2))
 
 
+def is_absolute(ref: str) -> bool:
+    """True when the reference points at the same cells wherever it is used: `$B$2`, `$B:$C`."""
+    ends = _parse_address(split_sheet(ref)[1])
+    return ends is not None and all((c is None or c_abs) and (r is None or r_abs) for c, c_abs, r, r_abs in ends)
+
+
 def _relative(ref: str, col: int, row: int) -> str:
     """A reference as seen from the cell (col, row): relative parts become offsets."""
     if is_external(ref):
@@ -154,18 +161,63 @@ def shape(formula: str, col: int, row: int) -> str:
     for t in tokens(formula):
         if t.type == Token.OPERAND and t.subtype == Token.RANGE:
             parts.append(_relative(t.value, col, row))
-        elif t.type == Token.FUNC:
-            parts.append(t.value.upper())
+        elif t.type == Token.FUNC and t.subtype == Token.OPEN:
+            start, name = _split_function(t.value)
+            parts.append(f"{_relative(start, col, row)}:{name}(" if start else f"{name}(")
         else:
             parts.append(t.value)
     return "\x1f".join(parts)
 
 
-def references(formula: str) -> Iterator[str]:
-    """Every reference operand in the formula as written: cells, ranges, names, tables."""
+def _split_function(text: str) -> tuple[str, str]:
+    """In `SUM(B2:OFFSET(B9,-1,0))` the tokenizer reads `B2:OFFSET(` as one function name:
+    ("B2", "OFFSET"). An ordinary function has nothing in front: ("", "SUM")."""
+    start, _, name = text[:-1].rpartition(":")
+    return start, name.upper().removeprefix("_XLFN.").removeprefix("_XLWS.")
+
+
+class Use(Enum):
+    """What a formula does with a reference."""
+
+    RESULT = "result"  # reads what the cells hold
+    SOME = "some"  # reads some of the cells: INDEX picks them while Excel calculates
+    PLACE = "place"  # only asks where the cells are, like ROW, or starts from there, like OFFSET
+
+
+_PLACE_FUNCTIONS = {"ROW", "ROWS", "COLUMN", "COLUMNS", "AREAS", "SHEET", "SHEETS", "ISREF", "ISFORMULA", "FORMULATEXT"}
+
+
+def uses(formula: str) -> Iterator[tuple[str, Use]]:
+    """Every reference in the formula as written (cells, ranges, names, tables), and its use."""
+    inside: list[tuple[str, int]] = []  # the functions around this token, and which argument it is in
     for t in tokens(formula):
         if t.type == Token.OPERAND and t.subtype == Token.RANGE:
-            yield t.value
+            function, argument = inside[-1] if inside else ("", 0)
+            if function in _PLACE_FUNCTIONS or (function == "OFFSET" and argument == 0):
+                yield t.value, Use.PLACE
+            elif function == "INDEX" and argument == 0:
+                yield t.value, Use.SOME
+            else:
+                yield t.value, Use.RESULT
+        elif t.subtype == Token.OPEN:
+            if t.type == Token.FUNC:
+                start, name = _split_function(t.value)
+                if start:
+                    yield start, Use.RESULT
+                inside.append((name, 0))
+            else:  # plain brackets don't change what a function does with its argument
+                inside.append(inside[-1] if inside and t.type == Token.PAREN else ("", 0))
+        elif t.subtype == Token.CLOSE and inside:
+            inside.pop()
+        elif t.type == Token.SEP and inside:
+            function, argument = inside[-1]
+            inside[-1] = (function, argument + 1)
+
+
+def references(formula: str) -> Iterator[str]:
+    """Every reference in the formula as written: cells, ranges, names, tables."""
+    for ref, _ in uses(formula):
+        yield ref
 
 
 @dataclass(frozen=True)
@@ -204,8 +256,7 @@ def functions(formula: str) -> Iterator[str]:
     """The names of the functions a formula calls, in upper case, like SUM or VLOOKUP."""
     for t in tokens(formula):
         if t.type == Token.FUNC and t.subtype == Token.OPEN:
-            name = t.value[:-1].upper()
-            yield name.removeprefix("_XLFN.").removeprefix("_XLWS.")
+            yield _split_function(t.value)[1]
 
 
 def has_error_literal(formula: str, code: str = "#REF!") -> bool:

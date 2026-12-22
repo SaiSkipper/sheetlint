@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import warnings
 import zipfile
 from dataclasses import dataclass, field
@@ -10,7 +11,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 import openpyxl
 from openpyxl.worksheet.formula import ArrayFormula
 
-from .refs import Area, parse_area, split_sheet
+from .refs import Area, is_absolute, parse_area, split_sheet
 
 DEFAULT_MAX_MB = 1024
 
@@ -45,10 +46,17 @@ class Sheet:
 class Book:
     path: Path
     sheets: list[Sheet]
-    names: dict[str, list[Area]]  # defined names, upper case, to the cells they cover
+    # (sheet, name) to the cells the name covers, upper case. The sheet is "" for a name of the
+    # whole workbook; a sheet can have its own name spelled the same.
+    names: dict[tuple[str, str], list[Area]]
     broken_names: list[str]  # defined names that point at #REF!
     links: list[str]  # other workbooks the formulas take numbers from, by file name
     has_results: bool  # False when the file was saved without calculated values
+
+    def named(self, name: str, sheet: str) -> list[Area]:
+        """The cells a name used on `sheet` covers. The sheet's own names come first."""
+        own = self.names.get((sheet.upper(), name.upper()))
+        return own if own is not None else self.names.get(("", name.upper()), [])
 
     def sheet(self, name: str | None, default: Sheet) -> Sheet | None:
         if name is None:
@@ -107,8 +115,11 @@ def _link_names(wb: openpyxl.Workbook) -> list[str]:
     return names
 
 
-def _defined_names(wb: openpyxl.Workbook) -> tuple[dict[str, list[Area]], list[str]]:
-    names: dict[str, list[Area]] = {}
+_NAME_PART = re.compile(r"(?:'(?:[^']|'')*'|[^,'])+")  # up to a comma that isn't in a sheet name
+
+
+def _defined_names(wb: openpyxl.Workbook) -> tuple[dict[tuple[str, str], list[Area]], list[str]]:
+    names: dict[tuple[str, str], list[Area]] = {}
     broken: list[str] = []
     scopes = [(None, wb.defined_names)] + [(ws.title, ws.defined_names) for ws in wb.worksheets]
     for scope, defined in scopes:
@@ -118,13 +129,14 @@ def _defined_names(wb: openpyxl.Workbook) -> tuple[dict[str, list[Area]], list[s
                 broken.append(name if scope is None else f"{scope}!{name}")
                 continue
             areas = []
-            for part in text.split(","):
-                area = parse_area(part.strip())
-                if area is not None:
-                    sheet, _ = split_sheet(part.strip())
+            for part in map(str.strip, _NAME_PART.findall(text)):
+                area = parse_area(part)
+                # A name without $ means other cells in every cell that uses it; Excel saves
+                # only what it means in one of them.
+                if area is not None and is_absolute(part):
+                    sheet, _ = split_sheet(part)
                     areas.append(Area(sheet or scope, area.min_col, area.min_row, area.max_col, area.max_row))
-            if areas:
-                names[name.upper()] = areas
+            names[((scope or "").upper(), name.upper())] = areas
     return names, broken
 
 
