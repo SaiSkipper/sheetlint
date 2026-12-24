@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sheetlint"
-version = "0.1.0"
+version = "0.2.0"
 description = "Find the mistakes that make Excel workbooks give wrong numbers: formulas typed over, totals that stop short, broken references, loops and numbers stored as text."
 readme = "README.md"
 license = "MIT"

@@ -35,3 +35,20 @@ def test_the_window_lists_the_findings(root, tmp_path):
     assert "1 error, 2 notes" in app.summary.cget("text")
 
 
+def test_an_unexpected_error_is_shown_once(monkeypatch):
+    import types
+
+    from sheetlint import app as module
+
+    shown = []
+    window = types.SimpleNamespace()
+    module.show_errors(window)
+    error = ValueError("odd file")
+
+    def showerror(title, text):
+        shown.append(text)
+        window.report_callback_exception(ValueError, error, None)  # it repeats while the message is open
+
+    monkeypatch.setattr(module.messagebox, "showerror", showerror)
+    window.report_callback_exception(ValueError, error, None)
+    assert len(shown) == 1 and "ValueError: odd file" in shown[0]

@@ -82,6 +82,14 @@ covers. A GitHub Actions step that fails on warnings too:
 - run: sheetlint reports/*.xlsx --fail-on warning
 ```
 
+## Download for Windows
+
+**[Download SheetLint-windows.zip](https://github.com/SaiSkipper/sheetlint/releases/latest/download/SheetLint-windows.zip)**,
+extract it and start `SheetLint.exe`. Python is not needed.
+
+The program is built from this code by [GitHub Actions](.github/workflows/release.yml), but it is not signed with a
+paid certificate. Windows may warn about it, and Smart App Control refuses to start it. If so, use Python as below.
+
 ## Install
 
 Python 3.12 or newer:
@@ -117,7 +125,7 @@ Or from a copy of this repository: `pip install -e .`, then `python -m sheetlint
 
 ## Tests
 
-64 tests, run on Windows and Ubuntu with Python 3.12 to 3.14. Each check is tested on small
+65 tests, run on Windows and Ubuntu with Python 3.12 to 3.14. Each check is tested on small
 workbooks built in the test, both with the mistake and without it, and
 [`tests/test_false_alarms.py`](tests/test_false_alarms.py) holds correct workbooks that only look wrong. The tests write the
 results Excel would have saved straight into the workbook's XML, so error values are tested

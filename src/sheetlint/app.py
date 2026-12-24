@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import tkinter as tk
+import traceback
 import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -91,6 +92,8 @@ class App:
                 result: Report | str = lint(path)
             except UnreadableFile as e:
                 result = str(e)
+            except Exception as e:  # whatever it is, the window must stop waiting and say so
+                result = f"an unexpected error stopped the check ({type(e).__name__}: {e})"
             self.root.after(0, lambda: self.show(result))
 
         threading.Thread(target=work, daemon=True).start()
@@ -134,7 +137,10 @@ class App:
             filetypes=[("Web page", "*.html")],
         )
         if name:
-            Path(name).write_text(report.to_html([self.report]), encoding="utf-8")
+            try:
+                Path(name).write_text(report.to_html([self.report]), encoding="utf-8")
+            except OSError as e:
+                messagebox.showerror("Can't save the report", f"{name}\n\n{e.strerror or e}")
 
     def open_in_browser(self) -> None:
         if self.report is None:
@@ -151,8 +157,28 @@ def summary_line(r: Report) -> str:
     return f"{r.path.name}: {found}  ·  {len(r.sheets)} sheets, {r.cells:,} cells, {r.formulas:,} formulas"
 
 
+def show_errors(root: tk.Tk) -> None:
+    """Show an unexpected error in the window: the Windows download has no console to print one to."""
+    showing = False
+
+    def show(_kind: type[BaseException], error: BaseException, _trace: object) -> None:
+        nonlocal showing
+        if sys.stderr:
+            traceback.print_exception(error)
+        if not showing:  # an error that repeats must not pile up windows
+            showing = True
+            messagebox.showerror("Something went wrong",
+                                 f"That did not work because of an unexpected error:\n\n{type(error).__name__}: {error}")
+            showing = False
+
+    root.report_callback_exception = show
+
+
 def main() -> None:
     root = tk.Tk()
+    if getattr(sys, "frozen", False):
+        root.iconbitmap(default=sys.executable)
+    show_errors(root)
     start = Path(sys.argv[1]) if len(sys.argv) > 1 else None
     App(root, start)
     root.title(f"sheetlint {__version__}")
